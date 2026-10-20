@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "tetraslam.mal",
+  "name": "Anime",
+  "version": "0.1.0",
+  "author": "Shresht Bhowmick",
+  "license": "MIT",
+  "description": "Your MyAnimeList queue in the Omarchy bar: what to watch next with cover art, airing countdowns, one-key episode tracking, and new-episode notifications.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Anime",
+    "description": "Continue watching from MyAnimeList with cover art, airing countdowns and +1 episode tracking; opens shows on Crunchyroll.",
+    "category": "Media",
+    "aliases": ["anime", "mal", "myanimelist", "crunchyroll", "airing", "watching"],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "username": "",
+      "clientId": "",
+      "historyFile": "",
+      "syncCommand": "",
+      "refreshMinutes": 30
+    },
+    "schema": [
+      {
+        "key": "username",
+        "type": "string",
+        "label": "MyAnimeList username",
+        "defaultValue": ""
+      },
+      {
+        "key": "clientId",
+        "type": "string",
+        "label": "MyAnimeList client ID",
+        "defaultValue": "",
+        "description": "From myanimelist.net/apiconfig. Leave empty to use MAL_CLIENT_ID or mal-sync's config."
+      },
+      {
+        "key": "historyFile",
+        "type": "path",
+        "label": "mal-sync review file",
+        "defaultValue": "",
+        "description": "Optional. Orders the queue by when you last watched each show on Crunchyroll."
+      },
+      {
+        "key": "syncCommand",
+        "type": "string",
+        "label": "Sync command",
+        "defaultValue": "",
+        "description": "Optional. Runs in a floating terminal from the panel's Sync button, e.g. a mal-sync fetch and apply."
+      },
+      {
+        "key": "refreshMinutes",
+        "type": "integer",
+        "label": "Refresh (minutes)",
+        "min": 10,
+        "max": 240,
+        "step": 5,
+        "defaultValue": 30
+      }
+    ]
+  }
+}
