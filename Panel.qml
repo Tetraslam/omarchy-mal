@@ -116,6 +116,12 @@ Panel {
 
   function watch(show) {
     if (!show) return
+    // Jellyfin when that's where you last watched it, otherwise Crunchyroll.
+    if (show.watchOn === "jellyfin" && show.jellyfin) {
+      Quickshell.execDetached(["xdg-open", show.jellyfin])
+      close()
+      return
+    }
     var url = show.crunchyroll || show.malUrl
     if (show.crunchyroll && summary.crunchyrollPwa)
       Quickshell.execDetached(["firefoxpwa", "site", "launch", summary.crunchyrollPwa, "--url", url])
@@ -537,7 +543,7 @@ Panel {
             Button {
               visible: root.syncCommand !== ""
               width: parent.cell
-              text: "Sync from Crunchyroll"
+              text: "Sync history"
               bordered: true
               foreground: root.foreground
               fontFamily: root.fontFamily

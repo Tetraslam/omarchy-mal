@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "tetraslam.mal",
   "name": "Anime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Shresht Bhowmick",
   "license": "MIT",
   "description": "Your MyAnimeList queue in the Omarchy bar: what to watch next with cover art, airing countdowns, one-key episode tracking, and new-episode notifications.",
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Anime",
-    "description": "Continue watching from MyAnimeList with cover art, airing countdowns and +1 episode tracking; opens shows on Crunchyroll.",
+    "description": "Continue watching from MyAnimeList with cover art, airing countdowns and +1 episode tracking; opens shows on Crunchyroll or Jellyfin.",
     "category": "Media",
     "aliases": ["anime", "mal", "myanimelist", "crunchyroll", "airing", "watching"],
     "allowMultiple": false,
@@ -45,14 +45,14 @@
         "type": "path",
         "label": "mal-sync review file",
         "defaultValue": "",
-        "description": "Optional. Orders the queue by when you last watched each show on Crunchyroll."
+        "description": "Optional. Orders the queue by when you last watched each show on Crunchyroll or Jellyfin."
       },
       {
         "key": "syncCommand",
         "type": "string",
         "label": "Sync command",
         "defaultValue": "",
-        "description": "Optional. Runs in a floating terminal from the panel's Sync button, e.g. a mal-sync fetch and apply."
+        "description": "Optional. Runs in a floating terminal from the panel's Sync button, e.g. mal-sync fetch (with --source crunchyroll and/or --source jellyfin) and apply."
       },
       {
         "key": "refreshMinutes",
