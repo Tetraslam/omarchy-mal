@@ -96,6 +96,76 @@ class Ordering(unittest.TestCase):
         self.assertEqual([s["id"] for s in queue], [2, 1])
 
 
+class Sources(unittest.TestCase):
+    """mal-sync review files that mix Crunchyroll and Jellyfin entries."""
+
+    def history(self, shows, jellyfin="http://jelly:8096"):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            json.dump({"shows": shows}, handle)
+        return mq.watch_history(handle.name, jellyfin)
+
+    def test_latest_watch_picks_the_source(self):
+        history = self.history([
+            {"source": "crunchyroll", "crunchyroll_id": "GA", "mal_id": 1, "last_watched_at": "2026-08-01T00:00:00Z"},
+            {"source": "jellyfin", "jellyfin_id": "abc", "mal_id": 1, "last_watched_at": "2026-09-01T00:00:00Z",
+             "notes": ["1 partially watched episode is not counted."]},
+            {"source": "jellyfin", "jellyfin_id": "def", "mal_id": 2, "last_watched_at": "2026-06-01T00:00:00Z"},
+            {"crunchyroll_id": "GB", "mal_id": 2, "last_watched_at": "2026-07-01T00:00:00Z"},
+        ])
+        self.assertEqual(history[1]["source"], "jellyfin")
+        self.assertEqual(history[1]["at"], "2026-09-01T00:00:00Z")
+        self.assertEqual(history[1]["crunchyroll"], "https://www.crunchyroll.com/series/GA")
+        self.assertEqual(history[1]["jellyfin"], "http://jelly:8096/web/#/details?id=abc")
+        self.assertEqual(history[2]["source"], "crunchyroll")
+        self.assertEqual(history[2]["crunchyroll"], "https://www.crunchyroll.com/series/GB")
+
+    def test_excluded_entries_are_ignored(self):
+        history = self.history([
+            {"source": "jellyfin", "jellyfin_id": "abc", "mal_id": 1, "include": False,
+             "last_watched_at": "2026-09-01T00:00:00Z",
+             "notes": ["26 episodes watched but the selected MAL entry has 12; ..."]},
+            {"source": "jellyfin", "jellyfin_id": "def", "mal_id": None, "include": False},
+        ])
+        self.assertEqual(history, {})
+
+    def test_no_jellyfin_server_means_no_link(self):
+        history = self.history([{"source": "jellyfin", "jellyfin_id": "abc", "mal_id": 1,
+                                 "last_watched_at": "2026-09-01T00:00:00Z"}], jellyfin="")
+        self.assertEqual(history[1]["jellyfin"], "")
+        queue = [mq.shape(item(1, 1, 12), None, "watching")]
+        mq.order_queue(queue, history)
+        self.assertEqual(queue[0]["watchOn"], "")
+
+    def test_queue_watches_on_jellyfin_when_last_seen_there(self):
+        history = self.history([
+            {"source": "crunchyroll", "crunchyroll_id": "GA", "mal_id": 1, "last_watched_at": "2026-08-01T00:00:00Z"},
+            {"source": "jellyfin", "jellyfin_id": "abc", "mal_id": 1, "last_watched_at": "2026-09-01T00:00:00Z"},
+            {"source": "crunchyroll", "crunchyroll_id": "GB", "mal_id": 2, "last_watched_at": "2026-09-02T00:00:00Z"},
+        ])
+        queue = [mq.shape(item(i, 1, 12), None, "watching") for i in (1, 2, 3)]
+        mq.order_queue(queue, history)
+        shows = {s["id"]: s for s in queue}
+        self.assertEqual((shows[1]["watchOn"], shows[1]["jellyfin"]), ("jellyfin", "http://jelly:8096/web/#/details?id=abc"))
+        self.assertEqual(shows[2]["watchOn"], "")
+        self.assertEqual(shows[3]["jellyfin"], "")
+
+    def test_jellyfin_url_comes_from_mal_sync_config(self):
+        import os
+        original, env = mq.MAL_SYNC, os.environ.pop("JELLYFIN_URL", None)
+        mq.MAL_SYNC = Path(tempfile.mkdtemp())
+        try:
+            self.assertEqual(mq.jellyfin_url(), "")
+            (mq.MAL_SYNC / "config.json").write_text(json.dumps({"jellyfin_url": "http://jelly:8096/"}))
+            self.assertEqual(mq.jellyfin_url(), "http://jelly:8096")
+            os.environ["JELLYFIN_URL"] = "https://media.example"
+            self.assertEqual(mq.jellyfin_url(), "https://media.example")
+        finally:
+            mq.MAL_SYNC = original
+            os.environ.pop("JELLYFIN_URL", None)
+            if env is not None:
+                os.environ["JELLYFIN_URL"] = env
+
+
 class Errors(unittest.TestCase):
     def test_missing_username_is_reported(self):
         import contextlib

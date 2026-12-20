@@ -3,7 +3,8 @@
 
 Reads the public "watching" list (and airing shows you plan to watch) with a
 MAL client ID, enriches it from AniList (covers, cover colors, airing times,
-Crunchyroll links), caches cover art locally, and notifies when a new episode
+Crunchyroll links), orders it by mal-sync's Crunchyroll and Jellyfin
+history when given, caches cover art locally, and notifies when a new episode
 of something you watch comes out. `--increment ID` marks the next episode
 watched, using an OAuth token from mal-sync when one is available.
 """
@@ -221,22 +222,41 @@ def shape(item, media, list_name):
         "updatedAt": status.get("updated_at") or "",
         "airing": {"episode": int(upcoming["episode"]), "at": int(upcoming["airingAt"])} if upcoming else None,
         "crunchyroll": crunchyroll_url(media),
+        "jellyfin": "",
+        "watchOn": "",
         "malUrl": f"https://myanimelist.net/anime/{mal_id}",
     }
 
 
-def watch_history(path):
-    """mal-sync's review file: when each show was last watched on Crunchyroll."""
+def jellyfin_url():
+    """mal-sync's Jellyfin server, for opening shows there."""
+    url = os.environ.get("JELLYFIN_URL") or (read_json(MAL_SYNC / "config.json", {}) or {}).get("jellyfin_url", "")
+    url = str(url or "").strip().rstrip("/")
+    return url if url.startswith(("http://", "https://")) else ""
+
+
+def watch_history(path, jellyfin=""):
+    """mal-sync's review file: when and where each show was last watched.
+
+    Entries are Crunchyroll or Jellyfin history (older files have no `source`
+    and are all Crunchyroll). Excluded entries are skipped: mal-sync leaves an
+    entry out when its match or progress is unconfirmed.
+    """
     history = {}
     review = read_json(path, {}) if path else {}
     for show in (review or {}).get("shows", []):
-        if not show.get("mal_id"):
+        if not show.get("mal_id") or show.get("include") is False:
             continue
-        entry = history.setdefault(int(show["mal_id"]), {"at": "", "crunchyroll": ""})
-        if str(show.get("last_watched_at") or "") > entry["at"]:
-            entry["at"] = str(show["last_watched_at"])
-        if show.get("crunchyroll_id"):
+        source = str(show.get("source") or "crunchyroll")
+        entry = history.setdefault(int(show["mal_id"]), {"at": "", "crunchyroll": "", "jellyfin": "", "source": ""})
+        at = str(show.get("last_watched_at") or "")
+        if at > entry["at"] or not entry["source"]:
+            entry["source"] = source
+        entry["at"] = max(entry["at"], at)
+        if source == "crunchyroll" and show.get("crunchyroll_id"):
             entry["crunchyroll"] = f"https://www.crunchyroll.com/series/{show['crunchyroll_id']}"
+        if source == "jellyfin" and show.get("jellyfin_id") and jellyfin:
+            entry["jellyfin"] = f"{jellyfin}/web/#/details?id={urllib.parse.quote(str(show['jellyfin_id']))}"
     return history
 
 
@@ -254,6 +274,8 @@ def order_queue(queue, history):
         seen = history.get(show["id"])
         if seen:
             show["crunchyroll"] = seen["crunchyroll"] or show["crunchyroll"]
+            show["jellyfin"] = seen["jellyfin"]
+            show["watchOn"] = "jellyfin" if seen["source"] == "jellyfin" and seen["jellyfin"] else ""
         if windows.get(show["updatedAt"][:15], 0) >= 5:
             show["lastWatchedAt"] = seen["at"] if seen else ""
         else:
@@ -271,7 +293,7 @@ def summarize(username, cid, history_path=""):
     media = anilist_media(ids)
 
     queue = [shape(i, media.get(int(i["node"]["id"])), "watching") for i in watching]
-    order_queue(queue, watch_history(history_path))
+    order_queue(queue, watch_history(history_path, jellyfin_url()))
     airing = [s for s in queue + [shape(i, media.get(int(i["node"]["id"])), "plan_to_watch") for i in planned] if s["airing"]]
     airing.sort(key=lambda s: s["airing"]["at"])
 
@@ -334,7 +356,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--username", default=os.environ.get("MAL_USERNAME", ""))
     parser.add_argument("--client-id", default="")
-    parser.add_argument("--history", default="", help="mal-sync review.json, for Crunchyroll watch recency")
+    parser.add_argument("--history", default="", help="mal-sync review.json, for watch recency and Jellyfin links")
     parser.add_argument("--max-age", type=int, default=0, help="reuse a cached result younger than this many seconds")
     parser.add_argument("--notify", action="store_true", help="notify about newly aired episodes")
     parser.add_argument("--increment", type=int, metavar="MAL_ID", help="mark the next episode of a show watched")
